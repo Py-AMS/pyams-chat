@@ -187,7 +187,7 @@ def get_notifications(request):
             if message.get('host') != request.host_url:
                 continue
             # don't get messages from current user
-            if message.get('source', {}).get('id') == request.principal.id:
+            if message.get('source', {}).pop('id', None) == request.principal.id:
                 continue
             # filter message targets
             target = message.pop('target', {})
