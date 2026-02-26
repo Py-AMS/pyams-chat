@@ -1,6 +1,10 @@
 Changelog
 =========
 
+2.1.5
+-----
+ - removed principals IDs from notifications messages
+
 2.1.4
 -----
  - updated settings configuration keys
