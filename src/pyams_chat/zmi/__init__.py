@@ -16,11 +16,3 @@ This module defines package resources and viewlets.
 """
 
 __docformat__ = 'restructuredtext'
-
-from fanstatic import Library, Resource
-
-
-library = Library('pyams_chat', 'resources')
-
-chat_js = Resource(library, 'js/pyams_chat.js',
-                   minified='js/pyams_chat.min.js')

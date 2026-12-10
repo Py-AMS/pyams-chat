@@ -16,13 +16,10 @@ This module is used to declare specific endpoints which are required to
 use chat service worker.
 """
 
-import os
-
-from pyramid.response import FileResponse, Response
+from pyramid.response import Response
 from pyramid.view import view_config
 
-from pyams_chat.interfaces import CHAT_PING_ROUTE, CHAT_WORKER_ROUTE
-
+from pyams_chat.interfaces import CHAT_PING_ROUTE
 
 __docformat__ = 'restructuredtext'
 
@@ -32,11 +29,3 @@ def chat_ping(request):
     """Chat ping endpoint"""
     return Response(body='PONG',
                     content_type='text/plain')
-
-
-@view_config(route_name=CHAT_WORKER_ROUTE)
-def chat_worker_script(request):
-    """Chat ServiceWorker route"""
-    here = os.path.dirname(__file__)
-    script = os.path.join(here, 'resources', 'js', 'chat-sw.js')
-    return FileResponse(script, request=request)

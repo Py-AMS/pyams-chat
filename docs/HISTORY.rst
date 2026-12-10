@@ -1,6 +1,17 @@
 Changelog
 =========
 
+3.0.0
+-----
+ - updated Python support for versions 3.9 to 3.15
+ - migrated to PyAMS v3
+ - added REST API service (*GET /api/chat/ws-ticket*) delivering short-lived, single-use
+   websocket authentication tickets stored in Redis with the principal chat context, as required
+   by PyAMS_chat_ws 3.0 (*pyams_chat.ws_ticket_prefix* and *pyams_chat.ws_ticket_ttl* settings)
+ - added *chat* entry to MyAMS.js application configuration (websocket URL from
+   *pyams_chat.ws_endpoint* setting, ticket URL, and heartbeat timeout from
+   *pyams_chat.ws_heartbeat_timeout* setting)
+
 2.1.5
 -----
  - removed principals IDs from notifications messages

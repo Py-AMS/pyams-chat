@@ -15,17 +15,18 @@
 This module defines a custom *login* handler, which is used to send notifications
 on any user login to site managers.
 """
+from datetime import datetime, timezone
 
 from pyramid.events import subscriber
 
-from pyams_chat.interfaces import IChatMessage, IChatMessageHandler
-from pyams_chat.message import ChatMessage
+from pyams_chat.interfaces import IChatMessage, IChatMessageHandler, IChatMessagePayload, IChatNotificationPayload
 from pyams_security.interfaces import IProtectedObject
 from pyams_security.interfaces.base import IUnavailablePrincipalInfo
 from pyams_security.interfaces.names import ADMIN_USER_ID, SYSTEM_ADMIN_ROLE
 from pyams_security.interfaces.plugin import IAuthenticatedPrincipalEvent
 from pyams_security.utility import get_principal
 from pyams_utils.adapter import ContextAdapter, adapter_config
+from pyams_utils.factory import create_object
 from pyams_utils.request import query_request
 
 
@@ -42,12 +43,20 @@ def handle_authenticated_principal(event):
         return
     request = query_request()
     translate = request.localizer.translate
-    message = ChatMessage(request=request,
-                          action='notify',
-                          category='user.login',
-                          source=principal.id,
-                          title=translate(_("User login")),
-                          message=translate(_("{} logged in...")).format(principal.title))
+    message = create_object(
+            IChatMessage,
+            request=request,
+            category='user.login',
+            source=principal.id,
+            payload=create_object(
+                    IChatMessagePayload,
+                    type='notifications:new',
+                    payload=create_object(
+                            IChatNotificationPayload,
+                            title=translate(_("User login")),
+                            message=translate(_("{} logged in...")).format(principal.title)),
+                            timestamp=datetime.now(timezone.utc).isoformat(),
+                            status='info'))
     message.send()
 
 
@@ -57,8 +66,8 @@ def handle_authenticated_principal(event):
 class UserLoginMessageTarget(ContextAdapter):
     """User login message target adapter"""
 
-    def get_target(self):
-        """Get message targets"""
+    def get_recipients(self):
+        """Chat message recipients getter"""
         principals = {ADMIN_USER_ID}
         root = self.context.request.root
         protection = IProtectedObject(root, None)
