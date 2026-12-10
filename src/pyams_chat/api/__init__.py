@@ -16,7 +16,6 @@ This module provides REST API for chat services.
 """
 
 import json
-import sys
 import secrets
 from datetime import datetime, timezone
 
@@ -36,9 +35,6 @@ from pyams_utils.rest import BaseStatusSchema, STATUS, StringListSchema, rest_re
 from pyams_utils.timezone import tztime
 
 __docformat__ = 'restructuredtext'
-
-
-TEST_MODE = sys.argv[-1].endswith('/test')
 
 
 class PrincipalInfo(MappingSchema):
@@ -338,14 +334,15 @@ def get_notifications(request):
         else:
             end_marker.last = None
 
-    before_date = request.get_param('before', None) if TEST_MODE else request.validated.get('querystring', {}).get('before', None)
+    params = getattr(request, 'validated', {}).get('querystring', {})
+    before_date = params.get('before', None)
     if before_date:
         try:
             before_date = tztime(datetime.fromisoformat(before_date))
         except ValueError:
             before_date = None
-    limit = request.validated.get('querystring', {}).get('limit', None)
-    last_read_date = request.validated.get('querystring', {}).get('lastRead', None)
+    limit = params.get('limit', None)
+    last_read_date = params.get('lastRead', None)
     if last_read_date:
         try:
             last_read_date = tztime(datetime.fromisoformat(last_read_date))

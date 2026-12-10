@@ -15,6 +15,7 @@
 This module defines a custom *login* handler, which is used to send notifications
 on any user login to site managers.
 """
+
 from datetime import datetime, timezone
 
 from pyramid.events import subscriber
@@ -28,7 +29,6 @@ from pyams_security.utility import get_principal
 from pyams_utils.adapter import ContextAdapter, adapter_config
 from pyams_utils.factory import create_object
 from pyams_utils.request import query_request
-
 
 __docformat__ = 'restructuredtext'
 

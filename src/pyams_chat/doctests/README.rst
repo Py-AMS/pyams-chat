@@ -14,7 +14,7 @@ a *pubsub* subscriber as defined by PyAMS_chat_WS package.
     >>> import json
     >>> import pprint
     >>> from pyramid.testing import setUp, tearDown
-    >>> from pyams_utils.testing import DummyRequest
+
     >>> config = setUp(hook_zca=True)
     >>> config.registry.settings['zodbconn.uri'] = 'memory://'
     >>> config.registry.settings['pyams_chat.channel_name'] = 'chat:main'
@@ -124,6 +124,8 @@ consumed by the websocket server when the connection is opened:
 
 An anonymous request can't get a ticket:
 
+    >>> from pyams_utils.testing import DummyRequest
+
     >>> anonymous = DummyRequest(registry=config.registry)
     >>> get_ws_ticket(anonymous)
     Traceback (most recent call last):
@@ -134,7 +136,9 @@ We can also get chat messages:
 
     >>> from pyams_chat.api import get_notifications
     >>> pprint.pprint(get_notifications(request))
-    {'notifications': [], 'timestamp': '...T...'}
+    {'next': None,
+     'notifications': [],
+     'timestamp': '...T...'}
 
 The notifications list is actually empty because the Redis list is filled by the websocket
 server only when notifications are actually dispatched.
@@ -153,13 +157,17 @@ We can simulate this:
     1
 
     >>> pprint.pprint(get_notifications(request))
-    {'notifications': [], 'timestamp': ...}
+    {'next': None,
+     'notifications': [],
+     'timestamp': ...}
 
 We still get an empty notifications list because a message sender doesn't receive it's
 own notifications:
 
     >>> pprint.pprint(get_notifications(request))
-    {'notifications': [], 'timestamp': ...}
+    {'next': None,
+     'notifications': [],
+     'timestamp': ...}
 
 Why is it still empty? That's because we have to define a *target* for a message, which is
 a set of principals which should receive the message. These targets are defined by using a
@@ -172,7 +180,7 @@ named adapter, whose name must be the *category* of the message:
 
     >>> class TestMessageHandler(ContextAdapter):
     ...
-    ...     def get_target(self):
+    ...     def get_recipients(self):
     ...         return {
     ...             'principals': ['system:admin']
     ...     }
@@ -186,7 +194,8 @@ named adapter, whose name must be the *category* of the message:
     ...                 json.dumps(message, cls=ChatMessageEncoder))
     2
     >>> pprint.pprint(get_notifications(request))
-    {'notifications': [],
+    {'next': None,
+     'notifications': [],
      'timestamp': ...}
 
 A default message handler is available on user login:
@@ -199,87 +208,40 @@ A default message handler is available on user login:
     >>> from pyams_chat.handler.login import handle_authenticated_principal
     >>> handle_authenticated_principal(event)
 
-    >>> message = ChatMessage(request=request,
-    ...                       action='notify',
-    ...                       category='user.login',
-    ...                       source='test:user',
-    ...                       title="User login",
-    ...                       message="{} logged in...".format(request.principal.title))
+    >>> from datetime import datetime, timezone
+    >>> from pyams_utils.factory import create_object
+    >>> from pyams_chat.interfaces import IChatMessage, IChatMessagePayload, IChatNotificationPayload
+
+    >>> message = create_object(
+    ...         IChatMessage,
+    ...         request=request,
+    ...         category='user.login',
+    ...         source='test:user',
+    ...         payload=create_object(
+    ...                 IChatMessagePayload,
+    ...                 type='notifications:new',
+    ...                 payload=create_object(
+    ...                         IChatNotificationPayload,
+    ...                         title="User login",
+    ...                         message="{} logged in...".format(request.principal.title),
+    ...                         timestamp=datetime.now(timezone.utc).isoformat(),
+    ...                         status='info')))
     >>> message.send()
     >>> with request.redis_chat_client as redis:
     ...     redis.lpush(f'chat:notifications::{request.host_url}',
     ...                 json.dumps(message, cls=ChatMessageEncoder))
     3
     >>> pprint.pprint(get_notifications(request))
-    {'notifications': [{'action': 'notify',
-                        'category': 'user.login',
-                        'channel': 'chat:main',
-                        'host': 'http://example.com',
-                        'image': None,
-                        'message': '__unknown__ logged in...',
-                        'modal': False,
-                        'source': {'title': 'MissingPrincipal: test:user'},
-                        'status': 'info',
-                        'timestamp': '...T...',
-                        'title': 'User login',
-                        'url': None}],
-     'timestamp': ...}
-
-
-Chat notifications viewlet
---------------------------
-
-A small viewlet is available to integrate notifications into management interface:
-
-    >>> from pyams_chat.zmi.viewlet.notifications import UserNotificationsViewlet
-
-    >>> viewlet = UserNotificationsViewlet(app, request, None, None)
-    >>> viewlet.update()
-    >>> print(viewlet.render())
-    <div id="user-notifications" class="ml-1"
-         data-ams-modules='{
-             "events": "events",
-             "callbacks": "callbacks",
-             "notifications": "notifications",
-             "chat": {
-                 "src": "/--static--/pyams_chat/:version:...T.../js/pyams_chat.js"
-             }
-         }'
-         data-ams-callback="MyAMS.chat.initChat"
-         data-ams-events-handlers='{"show.bs.dropdown": "MyAMS.notifications.getNotifications"}'
-         data-ams-events-options='{"localTimestamp": "true"}'
-         data-ams-jwt-refresh-route="http://example.com/api/auth/jwt/token"
-         data-ams-jwt-verify-route="http://example.com/api/auth/jwt/verify"
-         data-ams-notifications-target="#notifications-pane"
-         data-ams-notifications-source="http://example.com/api/chat/notifications">
-        <a href="#" class="btn btn-light pt-2"
-           data-toggle="dropdown" data-offset="36,7">
-            <i class="fa fa-bell hint"
-               title="Notifications"
-               data-placement="bottom" data-offset="0,10"></i>
-            <b id="notifications-count" data-content="10"
-               class="badge bg-danger text-white"></b>
-        </a>
-        <div class="dropdown-menu dropdown-menu-right p-1"
-             data-ams-click-dismiss="false">
-            <div class="position-relative d-flex flex-column h-100">
-                <ul class="nav nav-tabs nav-fill">
-                    <li class="nav-item">
-                        <a href="#notifications-pane" class="nav-link active"
-                           data-toggle="tab"
-                           data-ams-events-handlers='{"show.bs.tab": "MyAMS.notifications.getNotifications"}'
-                           data-ams-events-options='{"localTimestamp": "true"}'>Notifications</a>
-                    </li>
-                </ul>
-                <div class="tab-content flex-grow-1 overflow-hidden p-1 pt-2 border">
-                    <div class="tab-pane d-flex flex-column overflow-hidden h-100 fade show active"
-                         id="notifications-pane">
-                        <!-- dynamic content -->
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    {'next': None,
+     'notifications': [{'component': 'notification.item',
+                        'props': {'config': {'action': None,
+                                             'image': None,
+                                             'message': '__unknown__ logged in...',
+                                             'sender': None,
+                                             'status': 'info',
+                                             'timestamp': '...T...',
+                                             'title': 'User login'}}}],
+     'timestamp': '...T...'}
 
 
 Chat service worker views
@@ -288,19 +250,13 @@ Chat service worker views
 Two custom views are used by chat service worker: one is just a ping service, while the other
 one is used to load worker script in a global scope:
 
-    >>> from pyams_chat.zmi.worker import chat_ping, chat_worker_script
+    >>> from pyams_chat.zmi.worker import chat_ping
 
     >>> resp = chat_ping(request)
     >>> resp
     <Response at 0x... 200 OK>
     >>> resp.text
     'PONG'
-
-    >>> resp = chat_worker_script(request)
-    >>> resp
-    <FileResponse at 0x... 200 OK>
-    >>> resp.content_type
-    'text/javascript'
 
 
 Tests cleanup:
